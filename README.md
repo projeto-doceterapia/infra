@@ -134,7 +134,8 @@ Regras do launcher:
 | 6 | Cancelado pela pessoa |
 | 7 | Falha de backup ou restauração |
 
-Os testes do launcher usam Pester 3.4.0, que já vem no Windows PowerShell 5.1:
+Os testes do launcher rodam só na máquina local, não no CI, porque abrem janelas do Windows. Eles usam
+Pester 3.4.0, que já vem no Windows PowerShell 5.1:
 
 ```bat
 powershell -NoProfile -Command "Import-Module Pester -RequiredVersion 3.4.0; Invoke-Pester -Path tests -EnableExit"
