@@ -193,6 +193,8 @@ function Invoke-AcaoDoPainel {
         'configurar' { Invoke-ConfigurarPeloPainel -Ctx $Ctx -Respostas $Dados }
         'configuracoes-salvar' { Invoke-SalvarConfiguracoes -Ctx $Ctx -Valores $Dados }
         'ver-logs' { Invoke-VerLogs -Ctx $Ctx }
+        'pareamento' { Invoke-PrepararPareamento -Ctx $Ctx }
+        'pareamento-grupo' { Invoke-SalvarGrupo -Ctx $Ctx -Grupo $Dados }
         'servicos' {
             Assert-DockerLigado -Ctx $Ctx
             Send-EventoPainel @{ Tipo = 'Servicos'; Servicos = @(Get-EstadoDosServicos -Ctx $Ctx) }
@@ -381,6 +383,51 @@ function Invoke-VerLogs {
         }
     }
     Show-MenuDoPainel
+}
+
+function Invoke-PrepararPareamento {
+    # Pairing and group choice for the Baileys channel, without reading logs.
+    param([Parameter(Mandatory = $true)][hashtable]$Ctx)
+    Assert-ConfiguracaoExiste -Ctx $Ctx
+    Assert-DockerLigado -Ctx $Ctx
+    $linhas = Read-ConfiguracaoAtual -Ctx $Ctx
+    if ((Get-ValorEnv -Linhas $linhas -Chave 'CHANNEL') -ne 'baileys') {
+        Show-Mensagem -Texto 'O pareamento por QR é do canal baileys. Troque o canal em Configurar o sistema.' -Tipo Aviso
+        Show-MenuDoPainel
+        return
+    }
+    if (@(Get-ServicosEmExecucao -Ctx $Ctx) -cnotcontains 'adaptador-baileys') {
+        Show-Mensagem -Texto 'O adaptador do WhatsApp não está ligado. Ligue o sistema e tente de novo.' -Tipo Aviso
+        Show-MenuDoPainel
+        return
+    }
+    $pareamento = Invoke-ConsultaAdaptador -Ctx $Ctx -Rota '/pairing'
+    $grupos = @()
+    if ($pareamento -and $pareamento.status -eq 'connected') {
+        $lista = Invoke-ConsultaAdaptador -Ctx $Ctx -Rota '/groups'
+        if ($lista) { $grupos = @($lista.groups) }
+    }
+    Send-EventoPainel @{
+        Tipo       = 'Pareamento'
+        Situacao   = $(if ($pareamento) { "$($pareamento.status)" } else { 'sem-resposta' })
+        QrPng      = $(if ($pareamento) { $pareamento.qrPng } else { $null })
+        Grupos     = @($grupos)
+        GrupoAtual = (Get-ValorEnv -Linhas $linhas -Chave 'GRUPO_JID')
+    }
+}
+
+function Invoke-SalvarGrupo {
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Ctx,
+        [Parameter(Mandatory = $true)][string]$Grupo
+    )
+    if ($Grupo -notmatch '^[0-9-]+@g\.us$') {
+        Stop-Launcher -Codigo $CODIGO_USO -Mensagem 'Grupo inválido.'
+    }
+    $linhas = Read-ArquivoEnv -Caminho $Ctx.CaminhoEnv
+    Set-ValorEnv -Linhas $linhas -Chave 'GRUPO_JID' -Valor $Grupo
+    Write-ArquivoEnv -Ctx $Ctx -Linhas $linhas
+    $null = Invoke-OperacaoDoPainel -Titulo 'Usar o grupo escolhido' -Trabalho { Invoke-Doceterapia -Ctx $Ctx -Argumentos @('aplicar', 'adaptador-baileys') }
 }
 
 function Invoke-RestaurarPeloPainel {

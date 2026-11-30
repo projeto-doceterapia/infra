@@ -251,6 +251,27 @@ function Get-EstadoDosServicos {
     }
 }
 
+# Single quotes only: Windows PowerShell 5.1 mangles double quotes inside
+# arguments to native programs.
+$SCRIPT_CONSULTA_ADAPTADOR = "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+process.argv[1],{headers:{'x-adapter-secret':process.env.ADAPTER_SECRET}}).then(async r=>console.log(JSON.stringify({codigo:r.status,corpo:await r.text()}))).catch(()=>process.exit(1))"
+
+function Invoke-ConsultaAdaptador {
+    # Calls a protected adapter route from inside its container, since the
+    # adapter port is never published. Returns the parsed body, or $null.
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Ctx,
+        [Parameter(Mandatory = $true)][string]$Rota
+    )
+    $resultado = Invoke-Compose -Ctx $Ctx -Argumentos @('exec', '-T', 'adaptador-baileys', 'node', '-e', $SCRIPT_CONSULTA_ADAPTADOR, $Rota) -Capturar
+    if ($resultado.Codigo -ne 0) { return $null }
+    try {
+        $resposta = (@($resultado.Saida) -join '') | ConvertFrom-Json
+        if ([int]$resposta.codigo -ne 200) { return $null }
+        return ($resposta.corpo | ConvertFrom-Json)
+    }
+    catch { return $null }
+}
+
 function Get-ServicosValidos {
     param([Parameter(Mandatory = $true)][hashtable]$Ctx)
     $resultado = Invoke-Compose -Ctx $Ctx -Argumentos @('config', '--services') -Capturar
