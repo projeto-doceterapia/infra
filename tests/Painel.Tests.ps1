@@ -234,6 +234,63 @@ Describe 'pedidos da janela' {
         finally { $script:Painel = $null }
     }
 
+    It 'parear fora do canal baileys avisa e volta ao menu' {
+        Mock Assert-DockerLigado { }
+        Mock Read-ConfiguracaoAtual { @('CHANNEL=cloud_api') }
+        Mock Invoke-ConsultaAdaptador { throw 'must not call the adapter' }
+        $script:Painel = New-EstadoPainel
+        try {
+            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'pareamento' }
+            (Get-EventosDoPainel)[0].Dados.Texto | Should Match 'canal baileys'
+            (Get-EventosDoPainel)[1].Tipo | Should Be 'Menu'
+        }
+        finally { $script:Painel = $null }
+    }
+
+    It 'parear sem sessão envia o QR para a tela' {
+        Mock Assert-DockerLigado { }
+        Mock Read-ConfiguracaoAtual { @('CHANNEL=baileys', 'GRUPO_JID=') }
+        Mock Get-ServicosEmExecucao { @('adaptador-baileys', 'back-end') }
+        Mock Invoke-ConsultaAdaptador { [pscustomobject]@{ status = 'degraded'; qrPng = 'data:image/png;base64,AAAA' } } -ParameterFilter { $Rota -eq '/pairing' }
+        Mock Invoke-ConsultaAdaptador { throw 'must not list groups while unpaired' } -ParameterFilter { $Rota -eq '/groups' }
+        $script:Painel = New-EstadoPainel
+        try {
+            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'pareamento' }
+            $evento = (Get-EventosDoPainel)[0]
+            $evento.Tipo | Should Be 'Pareamento'
+            $evento.Situacao | Should Be 'degraded'
+            $evento.QrPng | Should Match '^data:image/png'
+        }
+        finally { $script:Painel = $null }
+    }
+
+    It 'parear com sessão conectada lista os grupos pelo nome' {
+        Mock Assert-DockerLigado { }
+        Mock Read-ConfiguracaoAtual { @('CHANNEL=baileys', 'GRUPO_JID=') }
+        Mock Get-ServicosEmExecucao { @('adaptador-baileys') }
+        Mock Invoke-ConsultaAdaptador { [pscustomobject]@{ status = 'connected'; qrPng = $null } } -ParameterFilter { $Rota -eq '/pairing' }
+        Mock Invoke-ConsultaAdaptador { [pscustomobject]@{ groups = @([pscustomobject]@{ jid = '120363000000000001@g.us'; subject = 'Estoque Doceterapia' }) } } -ParameterFilter { $Rota -eq '/groups' }
+        $script:Painel = New-EstadoPainel
+        try {
+            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'pareamento' }
+            $evento = (Get-EventosDoPainel)[0]
+            $evento.Situacao | Should Be 'connected'
+            $evento.Grupos[0].subject | Should Be 'Estoque Doceterapia'
+        }
+        finally { $script:Painel = $null }
+    }
+
+    It 'escolher o grupo grava GRUPO_JID e recria só o adaptador' {
+        Mock Invoke-Doceterapia { 0 }
+        $script:Painel = New-EstadoPainel
+        try {
+            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'pareamento-grupo'; Dados = '120363000000000001@g.us' }
+            Read-ValorDoEnv -Ctx $ctx -Chave 'GRUPO_JID' | Should Be '120363000000000001@g.us'
+            Assert-MockCalled Invoke-Doceterapia -Times 1 -Exactly -Scope It -ParameterFilter { ($Argumentos -join ' ') -eq 'aplicar adaptador-baileys' }
+        }
+        finally { $script:Painel = $null }
+    }
+
     It 'configurar sem banco abre o assistente da primeira vez' {
         Mock Assert-DockerLigado { }
         Mock Test-BancoExiste { $false }
