@@ -26,7 +26,8 @@ Describe 'up' {
             Assert-MockCalled Invoke-LoginUsuario -Scope Context -ParameterFilter { $Url -eq 'http://localhost:3000/api/usuarios/login' }
         }
 
-        It 'mostra os endereços do sistema' {
+        It 'mostra os endereços do sistema e o e-mail da DONA' {
+            $resultado.Texto | Should Match 'Entre com o e-mail dona@exemplo.com'
             $resultado.Texto | Should Match 'http://localhost:3000'
             $resultado.Texto | Should Match 'http://192.168.0.10:3000'
         }
@@ -50,6 +51,20 @@ Describe 'up' {
                 Read-ValorDoEnv -Ctx $ctx -Chave 'ADMIN_SENHA' | Should Be $SENHA_FICTICIA
                 Assert-MockCalled Invoke-LoginUsuario -Times 5 -Exactly -Scope Context
             }
+        }
+    }
+
+    Context 'login 403' {
+        Reset-DockerFalso
+        Mock Invoke-LoginUsuario { 403 }
+        $ctx = New-RaizDeTeste -Pasta (Join-Path $TestDrive 'falha403')
+        New-EnvPreenchido -Ctx $ctx -Valores @{ ADMIN_SENHA = "'$SENHA_FICTICIA'" }
+        $resultado = Invoke-ComCaptura -Ctx $ctx -Argumentos @('up')
+
+        It 'para na hora explicando o CORS e mantém ADMIN_SENHA' {
+            $resultado.Codigo | Should Be 5
+            $resultado.Texto | Should Match 'recusou o login vindo do navegador'
+            Read-ValorDoEnv -Ctx $ctx -Chave 'ADMIN_SENHA' | Should Be $SENHA_FICTICIA
         }
     }
 

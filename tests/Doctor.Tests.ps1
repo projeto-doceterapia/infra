@@ -12,6 +12,7 @@ Describe 'doctor' {
     Mock Test-DockerInstalado { $true }
     Mock Get-MemoriaLivreGb { 6.0 }
     Mock Test-PortaEmEscuta { $false }
+    Mock Invoke-LoginUsuario { 401 }
 
     It 'passa com tudo certo' {
         Reset-DockerFalso -Regras $REGRAS_SAUDAVEIS
@@ -132,6 +133,20 @@ Describe 'doctor' {
                 $resultado.Codigo | Should Be 0
                 $resultado.Texto | Should Match '\[OK\] Porta 3000 em uso pelo próprio sistema'
                 $resultado.Texto | Should Not Match 'Já existe uma instalação'
+        }
+    }
+
+    Context 'login do navegador recusado com a pilha no ar' {
+        Mock Test-PortaEmEscuta { $Porta -eq 3000 }
+        Mock Invoke-LoginUsuario { 403 }
+
+        It 'falha apontando o CORS' {
+                $ctx = New-RaizDeTeste -Pasta (Join-Path $TestDrive 'cors')
+                $projeto = '[{"Name":"doceterapia","Status":"running(5)","ConfigFiles":"' + ($ctx.CaminhoCompose -replace '\\', '\\') + '"}]'
+                Reset-DockerFalso -Regras (@(@{ Padrao = 'compose ls'; Codigo = 0; Saida = @($projeto) }) + $REGRAS_SAUDAVEIS)
+                $resultado = Invoke-ComCaptura -Ctx $ctx -Argumentos @('doctor')
+                $resultado.Codigo | Should Not Be 0
+                $resultado.Texto | Should Match '\[FALHA\] O sistema recusa o login vindo do navegador'
         }
     }
 

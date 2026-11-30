@@ -221,6 +221,19 @@ Describe 'pedidos da janela' {
         finally { $script:Painel = $null }
     }
 
+    It 'estado dos serviços envia a lista para a tela' {
+        Mock Assert-DockerLigado { }
+        Mock Get-EstadoDosServicos { @([pscustomobject]@{ Servico = 'back-end'; Estado = 'Reiniciando' }) }
+        $script:Painel = New-EstadoPainel
+        try {
+            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'servicos' }
+            $evento = (Get-EventosDoPainel)[0]
+            $evento.Tipo | Should Be 'Servicos'
+            $evento.Servicos[0].Estado | Should Be 'Reiniciando'
+        }
+        finally { $script:Painel = $null }
+    }
+
     It 'configurar sem banco abre o assistente da primeira vez' {
         Mock Assert-DockerLigado { }
         Mock Test-BancoExiste { $false }
@@ -384,6 +397,13 @@ Describe 'registros em tempo real' {
         Reset-DockerFalso -Regras @(@{ Padrao = 'logs --no-color'; Codigo = 0; Saida = @("Access denied for user 'doceterapia'@'172.20.0.4' (using password: YES)") })
         $ctx = New-RaizDeTeste -Pasta (Join-Path $TestDrive 'senharecusada')
         Test-LogSenhaBancoRecusada -Ctx $ctx | Should Be $true
+    }
+
+    It 'traduz o estado de cada serviço' {
+        Reset-DockerFalso -Regras @(@{ Padrao = 'ps -a --format'; Codigo = 0; Saida = @('back-end|restarting|', 'front-end|running|healthy', 'orquestrador|running|starting', 'redis|running|unhealthy', 'adaptador-baileys|created|', '') })
+        $ctx = New-RaizDeTeste -Pasta (Join-Path $TestDrive 'estados')
+        $estados = @(Get-EstadoDosServicos -Ctx $ctx)
+        ($estados | ForEach-Object { "$($_.Servico)=$($_.Estado)" }) -join ',' | Should Be 'adaptador-baileys=Parado,back-end=Reiniciando,front-end=Saudável,orquestrador=Ligando,redis=Com problema'
     }
 
     It 'sem Docker respondendo, não lista nada' {
