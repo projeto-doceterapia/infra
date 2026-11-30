@@ -1,4 +1,4 @@
-# infra
+﻿# infra
 
 Ambiente Docker Compose do sistema Doceterapia. O único repositório necessário
 para executar a pilha: baixa imagens prontas e fixadas do GHCR e nunca faz build
@@ -76,17 +76,24 @@ carregamento, enquanto a próxima tela é preparada.
   até a janela do sistema aparecer e então se esconde; quando essa janela fecha, o painel volta ao
   menu. Se a janela não aparecer em 30 segundos, o painel volta ao menu. Antes da primeira
   configuração, o botão principal é `Configurar o sistema`.
-- **Configurar (primeira vez):** assistente de até três telas, com Voltar, Avançar e Concluir:
+- **Configurar o sistema:** botão único de configuração. Sem arquivo de configuração ou sem banco,
+  abre o assistente da primeira vez; com o banco já criado, abre as configurações. A conta da DONA
+  e os dados de demonstração só são perguntados ao criar o banco; para perguntá-los de novo, use
+  **Apagar e recriar o banco**.
+- **Assistente da primeira vez:** até três telas, com Voltar, Avançar e Concluir:
   conta da DONA (só enquanto não há banco), WhatsApp (canal, telefone e chaves, com a opção de
   configurar as chaves depois) e resumo. Cada tela confere os campos antes de avançar e marca o
   campo com problema. Concluir grava a configuração e liga o sistema.
-- **Configurações do WhatsApp:** muda depois o canal, o telefone e as chaves. Chave em branco
+- **Configurações:** muda depois o canal, o telefone e as chaves. Chave em branco
   mantém a atual. Ao salvar, só os serviços que leem o valor alterado são recriados (por exemplo,
   a chave do Gemini recria só o `orquestrador`); trocar o canal desliga e liga tudo, sem apagar
   dados. Com o sistema desligado, a mudança vale na próxima vez que ele ligar. A porta do
   front-end e a conta da DONA não mudam por aqui.
-- **Ver logs:** escolhe um dos serviços em execução e abre um console com as últimas 200 linhas
-  e as novas, em tempo real.
+- **Ver logs:** escolhe qualquer serviço já criado, ligado ou parado, e abre um console com as
+  últimas 200 linhas e as novas, em tempo real. Para um serviço parado, avisa antes que o registro
+  é o histórico até ele parar.
+- **Senha do banco recusada:** se o banco foi criado com outra senha, o ligar para com essa
+  explicação em vez de só dizer que o back-end não ficou pronto.
 - **Ações longas** (ligar, desligar, backup, restaurar, atualizar, recriar o banco, verificar)
   mostram, na mesma janela, a etapa atual e o registro do Docker. No fim aparece o resultado e o
   botão `Voltar ao menu`; depois de ligar, também `Abrir sistema`. Durante uma operação, o painel
