@@ -8,6 +8,7 @@ $OPCOES_MENU = @(
     @{ Rotulo = 'Desligar o sistema'; Comando = 'down' },
     @{ Rotulo = 'Configurar o sistema'; Comando = 'configurar-preparar' },
     @{ Rotulo = 'Ver logs'; Comando = 'ver-logs' },
+    @{ Rotulo = 'Estado dos serviços'; Comando = 'servicos' },
     @{ Rotulo = 'Fazer backup'; Comando = 'backup' },
     @{ Rotulo = 'Restaurar um backup'; Comando = 'restore' },
     @{ Rotulo = 'Atualizar'; Comando = 'atualizar' },
@@ -288,6 +289,45 @@ function Invoke-PerguntaNaJanela {
     return $null
 }
 
+$CORES_ESTADO_SERVICO = @{
+    'Saudável'     = @(30, 150, 70)
+    'Ligando'      = @(200, 140, 20)
+    'Reiniciando'  = @(200, 40, 40)
+    'Com problema' = @(200, 40, 40)
+    'Parado'       = @(150, 150, 150)
+}
+
+function New-TelaServicos {
+    # One line per service with a colored light, so a service stuck restarting
+    # shows here without opening the logs.
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()]$Servicos)
+    $painel = New-PainelTela
+    $titulo = New-RotuloTela -Texto 'Estado dos serviços' -X 20 -Y 4 -Altura 30
+    $titulo.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
+    $painel.Controls.Add($titulo)
+    $y = 44
+    if (@($Servicos).Count -eq 0) {
+        $painel.Controls.Add((New-RotuloTela -Texto 'Nenhum serviço foi criado ainda. Ligue o sistema primeiro.' -X 20 -Y $y))
+        $y += 32
+    }
+    foreach ($item in @($Servicos)) {
+        $farol = New-RotuloTela -Texto ([string][char]0x25CF) -X 20 -Y $y -Largura 24
+        $farol.Font = New-Object System.Drawing.Font('Segoe UI', 12)
+        $cor = $CORES_ESTADO_SERVICO[$item.Estado]
+        $farol.ForeColor = [System.Drawing.Color]::FromArgb($cor[0], $cor[1], $cor[2])
+        $nome = New-RotuloTela -Texto $item.Servico -X 48 -Y ($y + 2) -Largura 220
+        $estado = New-RotuloTela -Texto $item.Estado -X 280 -Y ($y + 2) -Largura 240
+        $painel.Controls.AddRange(@($farol, $nome, $estado))
+        $y += 30
+    }
+    $atualizar = New-Botao -Texto 'Atualizar' -X 330 -Y ($y + 12)
+    $atualizar.Add_Click({ param($origem) Submit-PedidoDaJanela -Janela $origem.FindForm() -Acao 'servicos' -Carregando 'Conferindo os serviços...' })
+    $voltar = New-Botao -Texto 'Voltar' -X 440 -Y ($y + 12)
+    $voltar.Add_Click({ param($origem) Show-TelaMenu -Janela $origem.FindForm() })
+    $painel.Controls.AddRange(@($atualizar, $voltar))
+    return $painel
+}
+
 function Invoke-EventoNaJanela {
     param(
         [Parameter(Mandatory = $true)]$Janela,
@@ -299,6 +339,7 @@ function Invoke-EventoNaJanela {
         'Inicio' { Show-TelaProgresso -Janela $Janela -Titulo $Evento.Titulo }
         'Fim' { Complete-TelaProgresso -Janela $Janela -Sucesso $Evento.Sucesso -Mensagem $Evento.Mensagem -AcaoFinal $Evento.AcaoFinal }
         'Assistente' { Show-Tela -Janela $Janela -Conteudo (New-TelaAssistente -Linhas $Evento.Linhas -PedirDona $Evento.PedirDona -PedirDemo $Evento.PedirDemo) }
+        'Servicos' { Show-Tela -Janela $Janela -Conteudo (New-TelaServicos -Servicos $Evento.Servicos) }
         'Configuracoes' { Show-Tela -Janela $Janela -Conteudo (New-TelaConfiguracoes -Linhas $Evento.Linhas) }
         'Pergunta' { $Janela.Tag.Estado.Respostas[$Evento.Id] = Invoke-PerguntaNaJanela -Janela $Janela -Pergunta $Evento }
         'Carregando' { Show-Tela -Janela $Janela -Conteudo (New-TelaCarregando -Texto $Evento.Texto) }

@@ -225,6 +225,32 @@ function Get-ServicosComRegistro {
     return @($resultado.Saida | Where-Object { $_ } | Sort-Object -Unique)
 }
 
+function Get-EstadoServico {
+    # Plain-language state of one container from its compose State and Health.
+    param([string]$Estado, [string]$Saude)
+    switch ($Estado) {
+        'running' {
+            switch ($Saude) {
+                'starting' { return 'Ligando' }
+                'unhealthy' { return 'Com problema' }
+                default { return 'Saudável' }
+            }
+        }
+        'restarting' { return 'Reiniciando' }
+        default { return 'Parado' }
+    }
+}
+
+function Get-EstadoDosServicos {
+    param([Parameter(Mandatory = $true)][hashtable]$Ctx)
+    $resultado = Invoke-Compose -Ctx $Ctx -Argumentos @('ps', '-a', '--format', '{{.Service}}|{{.State}}|{{.Health}}') -Capturar
+    if ($resultado.Codigo -ne 0) { return @() }
+    foreach ($linha in @($resultado.Saida | Where-Object { $_ } | Sort-Object)) {
+        $partes = "$linha".Split('|')
+        [pscustomobject]@{ Servico = $partes[0]; Estado = (Get-EstadoServico -Estado $partes[1] -Saude $partes[2]) }
+    }
+}
+
 function Get-ServicosValidos {
     param([Parameter(Mandatory = $true)][hashtable]$Ctx)
     $resultado = Invoke-Compose -Ctx $Ctx -Argumentos @('config', '--services') -Capturar

@@ -193,6 +193,10 @@ function Invoke-AcaoDoPainel {
         'configurar' { Invoke-ConfigurarPeloPainel -Ctx $Ctx -Respostas $Dados }
         'configuracoes-salvar' { Invoke-SalvarConfiguracoes -Ctx $Ctx -Valores $Dados }
         'ver-logs' { Invoke-VerLogs -Ctx $Ctx }
+        'servicos' {
+            Assert-DockerLigado -Ctx $Ctx
+            Send-EventoPainel @{ Tipo = 'Servicos'; Servicos = @(Get-EstadoDosServicos -Ctx $Ctx) }
+        }
         'restore' { Invoke-RestaurarPeloPainel -Ctx $Ctx }
         'criar-atalho' {
             $null = Invoke-Doceterapia -Ctx $Ctx -Argumentos @('criar-atalho')
