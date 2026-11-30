@@ -29,8 +29,11 @@ function Invoke-LoginUsuario {
     $progresso = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
     try {
+        # The Origin header makes the request look like the browser's, so a
+        # proxy or CORS fault that would block the web app shows up here too.
+        $origem = ([uri]$Url).GetLeftPart([System.UriPartial]::Authority)
         $resposta = Invoke-WebRequest -Uri $Url -Method Post -UseBasicParsing -TimeoutSec 15 `
-            -ContentType 'application/json; charset=utf-8' -Body $bytes
+            -ContentType 'application/json; charset=utf-8' -Body $bytes -Headers @{ Origin = $origem }
         return [int]$resposta.StatusCode
     }
     catch {
