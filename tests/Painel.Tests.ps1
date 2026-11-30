@@ -154,14 +154,14 @@ Describe 'pedidos da janela' {
         finally { $script:Painel = $null }
     }
 
-    It 'ver logs sem serviço ligado avisa e volta ao menu' {
+    It 'ver logs sem nenhum serviço criado avisa e volta ao menu' {
         Mock Assert-DockerLigado { }
-        Mock Get-ServicosEmExecucao { @() }
+        Mock Get-ServicosComRegistro { @() }
         Mock Start-ConsoleLogs { }
         $script:Painel = New-EstadoPainel
         try {
             Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'ver-logs' }
-            (Get-EventosDoPainel)[0].Dados.Texto | Should Match 'Nenhum serviço está ligado'
+            (Get-EventosDoPainel)[0].Dados.Texto | Should Match 'Nenhum serviço foi criado'
             (Get-EventosDoPainel)[1].Tipo | Should Be 'Menu'
             Assert-MockCalled Start-ConsoleLogs -Times 0 -Exactly -Scope It
         }
@@ -170,6 +170,7 @@ Describe 'pedidos da janela' {
 
     It 'ver logs abre o console do serviço escolhido na janela' {
         Mock Assert-DockerLigado { }
+        Mock Get-ServicosComRegistro { @('back-end', 'orquestrador') }
         Mock Get-ServicosEmExecucao { @('back-end', 'orquestrador') }
         Mock Wait-RespostaDoPainel { 'orquestrador' }
         Mock Start-ConsoleLogs { }
@@ -178,6 +179,21 @@ Describe 'pedidos da janela' {
             Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'ver-logs' }
             (Get-EventosDoPainel)[0].Modo | Should Be 'Servico'
             Assert-MockCalled Start-ConsoleLogs -Times 1 -Exactly -Scope It -ParameterFilter { $Servico -eq 'orquestrador' }
+        }
+        finally { $script:Painel = $null }
+    }
+
+    It 'ver logs de serviço parado avisa que é histórico e abre o console' {
+        Mock Assert-DockerLigado { }
+        Mock Get-ServicosComRegistro { @('back-end', 'orquestrador') }
+        Mock Get-ServicosEmExecucao { @('orquestrador') }
+        Mock Wait-RespostaDoPainel { 'back-end' }
+        Mock Start-ConsoleLogs { }
+        $script:Painel = New-EstadoPainel
+        try {
+            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'ver-logs' }
+            (Get-EventosDoPainel)[1].Dados.Texto | Should Match 'back-end está parado.*histórico'
+            Assert-MockCalled Start-ConsoleLogs -Times 1 -Exactly -Scope It -ParameterFilter { $Servico -eq 'back-end' }
         }
         finally { $script:Painel = $null }
     }
@@ -192,13 +208,28 @@ Describe 'pedidos da janela' {
         finally { $script:Painel = $null }
     }
 
-    It 'configurações abre a tela com o arquivo atual' {
+    It 'configurar com banco existente abre a tela de configurações com o arquivo atual' {
+        Mock Assert-DockerLigado { }
+        Mock Test-BancoExiste { $true }
         $script:Painel = New-EstadoPainel
         try {
-            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'configuracoes-preparar' }
+            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'configurar-preparar' }
             $evento = (Get-EventosDoPainel)[0]
             $evento.Tipo | Should Be 'Configuracoes'
             Get-ValorEnv -Linhas $evento.Linhas -Chave 'ADMIN_EMAIL' | Should Be 'dona@exemplo.com'
+        }
+        finally { $script:Painel = $null }
+    }
+
+    It 'configurar sem banco abre o assistente da primeira vez' {
+        Mock Assert-DockerLigado { }
+        Mock Test-BancoExiste { $false }
+        $script:Painel = New-EstadoPainel
+        try {
+            Invoke-PedidoDoPainel -Ctx $ctx -Pedido @{ Acao = 'configurar-preparar' }
+            $evento = (Get-EventosDoPainel)[0]
+            $evento.Tipo | Should Be 'Assistente'
+            $evento.PedirDemo | Should Be $true
         }
         finally { $script:Painel = $null }
     }
@@ -341,6 +372,18 @@ Describe 'registros em tempo real' {
         Reset-DockerFalso -Regras @(@{ Padrao = 'ps --services --status running'; Codigo = 0; Saida = @('orquestrador', 'back-end', '') })
         $ctx = New-RaizDeTeste -Pasta (Join-Path $TestDrive 'emexecucao')
         (Get-ServicosEmExecucao -Ctx $ctx) -join ',' | Should Be 'back-end,orquestrador'
+    }
+
+    It 'lista para os registros também os serviços parados' {
+        Reset-DockerFalso -Regras @(@{ Padrao = 'ps -a --services'; Codigo = 0; Saida = @('orquestrador', 'back-end', 'adaptador-baileys', '') })
+        $ctx = New-RaizDeTeste -Pasta (Join-Path $TestDrive 'comregistro')
+        (Get-ServicosComRegistro -Ctx $ctx) -join ',' | Should Be 'adaptador-baileys,back-end,orquestrador'
+    }
+
+    It 'reconhece no log do back-end a senha do banco recusada' {
+        Reset-DockerFalso -Regras @(@{ Padrao = 'logs --no-color'; Codigo = 0; Saida = @("Access denied for user 'doceterapia'@'172.20.0.4' (using password: YES)") })
+        $ctx = New-RaizDeTeste -Pasta (Join-Path $TestDrive 'senharecusada')
+        Test-LogSenhaBancoRecusada -Ctx $ctx | Should Be $true
     }
 
     It 'sem Docker respondendo, não lista nada' {
