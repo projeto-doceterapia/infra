@@ -92,6 +92,8 @@ carregamento, enquanto a próxima tela é preparada.
 - **Ver logs:** escolhe qualquer serviço já criado, ligado ou parado, e abre um console com as
   últimas 200 linhas e as novas, em tempo real. Para um serviço parado, avisa antes que o registro
   é o histórico até ele parar.
+- **Estado dos serviços:** tela com um farol por serviço (saudável, ligando, reiniciando, com
+  problema ou parado) e o botão Atualizar. O menu continua mostrando só ligado ou desligado.
 - **Senha do banco recusada:** se o banco foi criado com outra senha, o ligar para com essa
   explicação em vez de só dizer que o back-end não ficou pronto.
 - **Ações longas** (ligar, desligar, backup, restaurar, atualizar, recriar o banco, verificar)
