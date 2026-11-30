@@ -94,6 +94,10 @@ carregamento, enquanto a próxima tela é preparada.
   é o histórico até ele parar.
 - **Estado dos serviços:** tela com um farol por serviço (saudável, ligando, reiniciando, com
   problema ou parado) e o botão Atualizar. O menu continua mostrando só ligado ou desligado.
+- **Parear WhatsApp** (canal `baileys`): mostra o QR desenhado na própria janela, atualizado
+  sozinho a cada 5 segundos enquanto a conta não está pareada. Depois de parear, lista os grupos
+  da conta pelo nome; **Usar este grupo** grava o `GRUPO_JID` e recria só o adaptador. Sem grupo
+  escolhido, o adaptador sobe, pareia e ignora as mensagens.
 - **Senha do banco recusada:** se o banco foi criado com outra senha, o ligar para com essa
   explicação em vez de só dizer que o back-end não ficou pronto.
 - **Ações longas** (ligar, desligar, backup, restaurar, atualizar, recriar o banco, verificar)
