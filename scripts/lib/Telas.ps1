@@ -6,9 +6,10 @@
 $OPCOES_MENU = @(
     @{ Rotulo = 'Ligar o sistema'; Comando = 'up' },
     @{ Rotulo = 'Desligar o sistema'; Comando = 'down' },
-    @{ Rotulo = 'Configurar (primeira vez)'; Comando = 'configurar-preparar' },
-    @{ Rotulo = 'Configurações do WhatsApp'; Comando = 'configuracoes-preparar' },
+    @{ Rotulo = 'Configurar o sistema'; Comando = 'configurar-preparar' },
     @{ Rotulo = 'Ver logs'; Comando = 'ver-logs' },
+    @{ Rotulo = 'Estado dos serviços'; Comando = 'servicos' },
+    @{ Rotulo = 'Parear WhatsApp'; Comando = 'pareamento' },
     @{ Rotulo = 'Fazer backup'; Comando = 'backup' },
     @{ Rotulo = 'Restaurar um backup'; Comando = 'restore' },
     @{ Rotulo = 'Atualizar'; Comando = 'atualizar' },
@@ -289,6 +290,125 @@ function Invoke-PerguntaNaJanela {
     return $null
 }
 
+$CORES_ESTADO_SERVICO = @{
+    'Saudável'     = @(30, 150, 70)
+    'Ligando'      = @(200, 140, 20)
+    'Reiniciando'  = @(200, 40, 40)
+    'Com problema' = @(200, 40, 40)
+    'Parado'       = @(150, 150, 150)
+}
+
+function New-TelaServicos {
+    # One line per service with a colored light, so a service stuck restarting
+    # shows here without opening the logs.
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()]$Servicos)
+    $painel = New-PainelTela
+    $titulo = New-RotuloTela -Texto 'Estado dos serviços' -X 20 -Y 4 -Altura 30
+    $titulo.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
+    $painel.Controls.Add($titulo)
+    $y = 44
+    if (@($Servicos).Count -eq 0) {
+        $painel.Controls.Add((New-RotuloTela -Texto 'Nenhum serviço foi criado ainda. Ligue o sistema primeiro.' -X 20 -Y $y))
+        $y += 32
+    }
+    foreach ($item in @($Servicos)) {
+        $farol = New-RotuloTela -Texto ([string][char]0x25CF) -X 20 -Y $y -Largura 24
+        $farol.Font = New-Object System.Drawing.Font('Segoe UI', 12)
+        $cor = $CORES_ESTADO_SERVICO[$item.Estado]
+        $farol.ForeColor = [System.Drawing.Color]::FromArgb($cor[0], $cor[1], $cor[2])
+        $nome = New-RotuloTela -Texto $item.Servico -X 48 -Y ($y + 2) -Largura 220
+        $estado = New-RotuloTela -Texto $item.Estado -X 280 -Y ($y + 2) -Largura 240
+        $painel.Controls.AddRange(@($farol, $nome, $estado))
+        $y += 30
+    }
+    $atualizar = New-Botao -Texto 'Atualizar' -X 330 -Y ($y + 12)
+    $atualizar.Add_Click({ param($origem) Submit-PedidoDaJanela -Janela $origem.FindForm() -Acao 'servicos' -Carregando 'Conferindo os serviços...' })
+    $voltar = New-Botao -Texto 'Voltar' -X 440 -Y ($y + 12)
+    $voltar.Add_Click({ param($origem) Show-TelaMenu -Janela $origem.FindForm() })
+    $painel.Controls.AddRange(@($atualizar, $voltar))
+    return $painel
+}
+
+$INTERVALO_PAREAMENTO_MS = 5000
+
+function ConvertFrom-DataUrlPng {
+    param([Parameter(Mandatory = $true)][string]$DataUrl)
+    $bytes = [Convert]::FromBase64String(($DataUrl -replace '^data:image/png;base64,', ''))
+    return [System.Drawing.Image]::FromStream((New-Object System.IO.MemoryStream(, $bytes)))
+}
+
+function New-TelaPareamento {
+    # Draws the pairing QR, refreshing it while unpaired (it changes every few
+    # seconds); once connected, lists the groups so one is picked by name.
+    param([Parameter(Mandatory = $true)][hashtable]$Evento)
+    $painel = New-PainelTela
+    $titulo = New-RotuloTela -Texto 'Parear WhatsApp' -X 20 -Y 4 -Altura 30
+    $titulo.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
+    $painel.Controls.Add($titulo)
+    $voltar = New-Botao -Texto 'Voltar' -X 440 -Y 380
+    $voltar.Add_Click({ param($origem) Show-TelaMenu -Janela $origem.FindForm() })
+    $painel.Controls.Add($voltar)
+
+    if ($Evento.Situacao -eq 'connected') {
+        $painel.Controls.Add((New-RotuloTela -Texto 'WhatsApp conectado. Escolha o grupo dedicado do assistente:' -X 20 -Y 44))
+        $lista = New-Object System.Windows.Forms.ComboBox
+        $lista.DropDownStyle = 'DropDownList'
+        $lista.Location = New-Object System.Drawing.Point(20, 74)
+        $lista.Size = New-Object System.Drawing.Size(520, 28)
+        $lista.DisplayMember = 'Nome'
+        foreach ($grupo in @($Evento.Grupos)) {
+            $indice = $lista.Items.Add([pscustomobject]@{ Nome = "$($grupo.subject)"; Jid = "$($grupo.jid)" })
+            if ("$($grupo.jid)" -eq "$($Evento.GrupoAtual)") { $lista.SelectedIndex = $indice }
+        }
+        if ($lista.Items.Count -gt 0 -and $lista.SelectedIndex -lt 0) { $lista.SelectedIndex = 0 }
+        $atual = if ($Evento.GrupoAtual) { 'Há um grupo configurado; escolher outro reinicia só o adaptador.' } else { 'Nenhum grupo configurado ainda: até escolher, o assistente ignora as mensagens.' }
+        $painel.Controls.Add((New-RotuloTela -Texto $atual -X 20 -Y 110 -Altura 40))
+        $usar = New-Botao -Texto 'Usar este grupo' -X 20 -Y 150 -Largura 160
+        $usar.Tag = $lista
+        $usar.Add_Click({
+            param($origem)
+            $escolhido = $origem.Tag.SelectedItem
+            if ($escolhido) { Submit-PedidoDaJanela -Janela $origem.FindForm() -Acao 'pareamento-grupo' -Dados $escolhido.Jid -Carregando 'Salvando o grupo...' }
+        })
+        $usar.Enabled = ($lista.Items.Count -gt 0)
+        if ($lista.Items.Count -eq 0) {
+            $painel.Controls.Add((New-RotuloTela -Texto 'A conta não participa de nenhum grupo. Crie o grupo no celular e toque em Atualizar.' -X 20 -Y 190 -Altura 40))
+        }
+        $atualizar = New-Botao -Texto 'Atualizar' -X 330 -Y 380
+        $atualizar.Add_Click({ param($origem) Submit-PedidoDaJanela -Janela $origem.FindForm() -Acao 'pareamento' -Carregando 'Consultando o WhatsApp...' })
+        $painel.Controls.AddRange(@($lista, $usar, $atualizar))
+        return $painel
+    }
+
+    if ($Evento.QrPng) {
+        $painel.Controls.Add((New-RotuloTela -Texto 'No celular: WhatsApp > Aparelhos conectados > Conectar aparelho, e leia o QR.' -X 20 -Y 40))
+        $imagem = New-Object System.Windows.Forms.PictureBox
+        $imagem.Location = New-Object System.Drawing.Point(140, 70)
+        $imagem.Size = New-Object System.Drawing.Size(280, 280)
+        $imagem.SizeMode = 'Zoom'
+        $imagem.Image = ConvertFrom-DataUrlPng -DataUrl $Evento.QrPng
+        $painel.Controls.Add($imagem)
+    }
+    else {
+        $texto = if ($Evento.Situacao -eq 'sem-resposta') { 'O adaptador não respondeu. Tentando de novo...' } else { 'Conectando ao WhatsApp...' }
+        $painel.Controls.Add((New-RotuloTela -Texto $texto -X 20 -Y 44))
+    }
+    $painel.Controls.Add((New-RotuloTela -Texto 'O código muda a cada poucos segundos; esta tela se atualiza sozinha.' -X 20 -Y 356))
+    # The timer belongs to this screen only: disposing the screen stops it.
+    $relogio = New-Object System.Windows.Forms.Timer
+    $relogio.Interval = $INTERVALO_PAREAMENTO_MS
+    $relogio.Tag = $painel
+    $relogio.Add_Tick({
+        param($origem)
+        $origem.Stop()
+        $janela = $origem.Tag.FindForm()
+        if ($janela) { $janela.Tag.Estado.Pedidos.Enqueue(@{ Acao = 'pareamento' }) }
+    })
+    $painel.Add_Disposed({ $relogio.Dispose() }.GetNewClosure())
+    $relogio.Start()
+    return $painel
+}
+
 function Invoke-EventoNaJanela {
     param(
         [Parameter(Mandatory = $true)]$Janela,
@@ -300,6 +420,8 @@ function Invoke-EventoNaJanela {
         'Inicio' { Show-TelaProgresso -Janela $Janela -Titulo $Evento.Titulo }
         'Fim' { Complete-TelaProgresso -Janela $Janela -Sucesso $Evento.Sucesso -Mensagem $Evento.Mensagem -AcaoFinal $Evento.AcaoFinal }
         'Assistente' { Show-Tela -Janela $Janela -Conteudo (New-TelaAssistente -Linhas $Evento.Linhas -PedirDona $Evento.PedirDona -PedirDemo $Evento.PedirDemo) }
+        'Pareamento' { Show-Tela -Janela $Janela -Conteudo (New-TelaPareamento -Evento $Evento) }
+        'Servicos' { Show-Tela -Janela $Janela -Conteudo (New-TelaServicos -Servicos $Evento.Servicos) }
         'Configuracoes' { Show-Tela -Janela $Janela -Conteudo (New-TelaConfiguracoes -Linhas $Evento.Linhas) }
         'Pergunta' { $Janela.Tag.Estado.Respostas[$Evento.Id] = Invoke-PerguntaNaJanela -Janela $Janela -Pergunta $Evento }
         'Carregando' { Show-Tela -Janela $Janela -Conteudo (New-TelaCarregando -Texto $Evento.Texto) }

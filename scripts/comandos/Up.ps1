@@ -65,6 +65,9 @@ function Confirm-UsuarioInicial {
         Write-Texto 'Usuária DONA pronta. A senha foi apagada do arquivo de configuração.'
         return
     }
+    if ($status -eq 403) {
+        Stop-Launcher -Codigo $CODIGO_BOOTSTRAP -Mensagem "O sistema recusou o login vindo do navegador (403). Confira CORS_ALLOWED_ORIGINS no arquivo de configuração e use uma versão do front-end que repasse a porta ao back-end. Veja: doceterapia logs back-end"
+    }
     if ($status -eq 401) {
         Stop-Launcher -Codigo $CODIGO_BOOTSTRAP -Mensagem 'Não foi possível entrar com o e-mail e a senha da configuração. Se o sistema já tinha usuários, eles foram mantidos. Veja: doceterapia logs back-end'
     }
@@ -87,7 +90,13 @@ function Write-EnderecosDoSistema {
     if ($ip) {
         Write-Texto "  Na rede de casa: http://${ip}:$porta"
     }
-    Write-Texto 'Entre com o e-mail da DONA configurado no init.'
+    $email = Get-ValorEnv -Linhas $Linhas -Chave 'ADMIN_EMAIL'
+    if ($email) {
+        Write-Texto "Entre com o e-mail $email e a senha digitada na configuração."
+    }
+    else {
+        Write-Texto 'Entre com o e-mail e a senha da DONA digitados na configuração.'
+    }
 }
 
 function Invoke-SubidaCompleta {

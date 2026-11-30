@@ -191,10 +191,21 @@ function Invoke-SubidaAguardando {
     return ((Invoke-Compose -Ctx $Ctx -Argumentos $argumentos).Codigo -eq 0)
 }
 
+function Test-LogSenhaBancoRecusada {
+    # MySQL keeps the password of the first start of its volume, so a newer
+    # configuration file makes the back-end restart forever with error 1045.
+    param([Parameter(Mandatory = $true)][hashtable]$Ctx)
+    $log = Invoke-Compose -Ctx $Ctx -Argumentos @('logs', '--no-color', '--tail', '300', 'back-end') -Capturar -IncluirErro
+    return ((@($log.Saida) -join "`n") -match "Access denied for user '[^']+'@")
+}
+
 function Stop-ServicoNaoPronto {
     param([Parameter(Mandatory = $true)][hashtable]$Ctx)
     $naoProntos = @(Get-ServicosNaoProntos -Ctx $Ctx)
     $servico = if ($naoProntos.Count -gt 0) { $naoProntos[0] } else { 'back-end' }
+    if ($servico -eq 'back-end' -and (Test-LogSenhaBancoRecusada -Ctx $Ctx)) {
+        Stop-Launcher -Codigo $CODIGO_SERVICO -Mensagem 'O banco recusou a senha do arquivo de configuração: ele foi criado antes com outra senha. Restaure o arquivo de configuração de um backup ou, se o banco só tem dados de teste, use Apagar e recriar o banco.'
+    }
     Stop-Launcher -Codigo $CODIGO_SERVICO -Mensagem "O serviço $servico não ficou pronto em 5 minutos. Veja: doceterapia logs $servico"
 }
 
@@ -203,6 +214,62 @@ function Get-ServicosEmExecucao {
     $resultado = Invoke-Compose -Ctx $Ctx -Argumentos @('ps', '--services', '--status', 'running') -Capturar
     if ($resultado.Codigo -ne 0) { return @() }
     return @($resultado.Saida | Where-Object { $_ } | Sort-Object)
+}
+
+function Get-ServicosComRegistro {
+    # Every service with a container, running or not, so a service that stopped
+    # or never turned healthy still shows its history.
+    param([Parameter(Mandatory = $true)][hashtable]$Ctx)
+    $resultado = Invoke-Compose -Ctx $Ctx -Argumentos @('ps', '-a', '--services') -Capturar
+    if ($resultado.Codigo -ne 0) { return @() }
+    return @($resultado.Saida | Where-Object { $_ } | Sort-Object -Unique)
+}
+
+function Get-EstadoServico {
+    # Plain-language state of one container from its compose State and Health.
+    param([string]$Estado, [string]$Saude)
+    switch ($Estado) {
+        'running' {
+            switch ($Saude) {
+                'starting' { return 'Ligando' }
+                'unhealthy' { return 'Com problema' }
+                default { return 'Saudável' }
+            }
+        }
+        'restarting' { return 'Reiniciando' }
+        default { return 'Parado' }
+    }
+}
+
+function Get-EstadoDosServicos {
+    param([Parameter(Mandatory = $true)][hashtable]$Ctx)
+    $resultado = Invoke-Compose -Ctx $Ctx -Argumentos @('ps', '-a', '--format', '{{.Service}}|{{.State}}|{{.Health}}') -Capturar
+    if ($resultado.Codigo -ne 0) { return @() }
+    foreach ($linha in @($resultado.Saida | Where-Object { $_ } | Sort-Object)) {
+        $partes = "$linha".Split('|')
+        [pscustomobject]@{ Servico = $partes[0]; Estado = (Get-EstadoServico -Estado $partes[1] -Saude $partes[2]) }
+    }
+}
+
+# Single quotes only: Windows PowerShell 5.1 mangles double quotes inside
+# arguments to native programs.
+$SCRIPT_CONSULTA_ADAPTADOR = "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+process.argv[1],{headers:{'x-adapter-secret':process.env.ADAPTER_SECRET}}).then(async r=>console.log(JSON.stringify({codigo:r.status,corpo:await r.text()}))).catch(()=>process.exit(1))"
+
+function Invoke-ConsultaAdaptador {
+    # Calls a protected adapter route from inside its container, since the
+    # adapter port is never published. Returns the parsed body, or $null.
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Ctx,
+        [Parameter(Mandatory = $true)][string]$Rota
+    )
+    $resultado = Invoke-Compose -Ctx $Ctx -Argumentos @('exec', '-T', 'adaptador-baileys', 'node', '-e', $SCRIPT_CONSULTA_ADAPTADOR, $Rota) -Capturar
+    if ($resultado.Codigo -ne 0) { return $null }
+    try {
+        $resposta = (@($resultado.Saida) -join '') | ConvertFrom-Json
+        if ([int]$resposta.codigo -ne 200) { return $null }
+        return ($resposta.corpo | ConvertFrom-Json)
+    }
+    catch { return $null }
 }
 
 function Get-ServicosValidos {

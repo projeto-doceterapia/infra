@@ -1,4 +1,4 @@
-# Base stack for the Doceterapia system. Pulls prebuilt, pinned GHCR images
+﻿# Base stack for the Doceterapia system. Pulls prebuilt, pinned GHCR images
 # only; it never builds. Copy .env.example to .env and fill it before use.
 # Every variable is passed explicitly per service (no shared env_file) and is
 # required (${VAR:?message}) so a missing value stops compose with its name.
@@ -248,7 +248,8 @@ services:
     restart: unless-stopped
     mem_limit: 256m
     environment:
-      GRUPO_JID: ${GRUPO_JID:?set GRUPO_JID in .env}
+      # Empty until the group is picked in the panel; the adapter pairs meanwhile.
+      GRUPO_JID: ${GRUPO_JID:-}
       ADAPTER_SECRET: ${ADAPTER_SECRET:?set ADAPTER_SECRET in .env}
       # Orchestrator webhook the adapter posts inbound events to. The
       # orchestrator exposes the inbound route at /webhook on port 8000

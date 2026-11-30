@@ -99,6 +99,24 @@ function Test-ChecagensDocker {
     return $falhas
 }
 
+function Test-LoginPeloNavegador {
+    # Signs in with a fictitious account as the browser would. 401 proves the
+    # request reached the login; 403 means the browser would be refused.
+    # Returns the number of failures.
+    param([Parameter(Mandatory = $true)][int]$Porta)
+    $status = Invoke-LoginUsuario -Url "http://localhost:$Porta/api/usuarios/login" -Email 'diagnostico@exemplo.com' -Senha 'diagnostico-ficticio'
+    switch ($status) {
+        401 { Write-Checagem OK 'O login do navegador chega ao sistema'; return 0 }
+        200 { Write-Checagem OK 'O login do navegador chega ao sistema'; return 0 }
+        403 {
+            Write-Checagem FALHA 'O sistema recusa o login vindo do navegador (403). Confira CORS_ALLOWED_ORIGINS e a versão do front-end.'
+            return 1
+        }
+        0 { Write-Checagem AVISO "O sistema não respondeu em http://localhost:$Porta. Ele pode ainda estar ligando." ; return 0 }
+        default { Write-Checagem AVISO "O login do navegador respondeu $status. Veja: doceterapia logs back-end"; return 0 }
+    }
+}
+
 function Invoke-ComandoDoctor {
     param([Parameter(Mandatory = $true)][hashtable]$Ctx)
 
@@ -158,6 +176,9 @@ function Invoke-ComandoDoctor {
 
     $portaValor = Get-ValorEnv -Linhas $linhas -Chave 'FRONTEND_HOST_PORT'
     $portaPublicada = if ($portaValor) { [int]$portaValor } else { 3000 }
+    if ($pilhaNoAr) {
+        $falhas += Test-LoginPeloNavegador -Porta $portaPublicada
+    }
     if (-not (Test-PortaEmEscuta -Porta $portaPublicada)) {
         Write-Checagem OK "Porta $portaPublicada livre"
     }
