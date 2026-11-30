@@ -183,7 +183,7 @@ function Get-TextoResumo {
     $linhas += "WhatsApp: $canal"
     $linhas += "Telefone da beneficiária: $($Valores.BENEFICIARIA_TELEFONE)"
     if ($Adiado) {
-        $linhas += 'Chaves externas: configurar depois, pelo botão Configurações do WhatsApp'
+        $linhas += 'Chaves externas: configurar depois, pelo botão Configurar o sistema'
     }
     else {
         foreach ($campo in $CAMPOS_EXTERNOS) {

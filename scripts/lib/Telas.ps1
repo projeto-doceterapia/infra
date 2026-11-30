@@ -6,8 +6,7 @@
 $OPCOES_MENU = @(
     @{ Rotulo = 'Ligar o sistema'; Comando = 'up' },
     @{ Rotulo = 'Desligar o sistema'; Comando = 'down' },
-    @{ Rotulo = 'Configurar (primeira vez)'; Comando = 'configurar-preparar' },
-    @{ Rotulo = 'Configurações do WhatsApp'; Comando = 'configuracoes-preparar' },
+    @{ Rotulo = 'Configurar o sistema'; Comando = 'configurar-preparar' },
     @{ Rotulo = 'Ver logs'; Comando = 'ver-logs' },
     @{ Rotulo = 'Fazer backup'; Comando = 'backup' },
     @{ Rotulo = 'Restaurar um backup'; Comando = 'restore' },

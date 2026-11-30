@@ -189,9 +189,8 @@ function Invoke-AcaoDoPainel {
     switch ($Acao) {
         'estado' { Send-EventoPainel @{ Tipo = 'Estado'; Estado = Get-EstadoDoPainel -Ctx $Ctx } }
         'abrir' { Invoke-AbrirPeloPainel -Ctx $Ctx }
-        'configurar-preparar' { Invoke-PrepararAssistente -Ctx $Ctx }
+        'configurar-preparar' { Invoke-PrepararConfiguracao -Ctx $Ctx }
         'configurar' { Invoke-ConfigurarPeloPainel -Ctx $Ctx -Respostas $Dados }
-        'configuracoes-preparar' { Invoke-PrepararConfiguracoes -Ctx $Ctx }
         'configuracoes-salvar' { Invoke-SalvarConfiguracoes -Ctx $Ctx -Valores $Dados }
         'ver-logs' { Invoke-VerLogs -Ctx $Ctx }
         'restore' { Invoke-RestaurarPeloPainel -Ctx $Ctx }
@@ -304,13 +303,21 @@ function Invoke-ConfigurarPeloPainel {
     }
 }
 
-function Invoke-PrepararConfiguracoes {
+function Invoke-PrepararConfiguracao {
+    # One entry point: the first-run assistant while there is no configuration
+    # or no database; afterwards the settings screen, which never touches the
+    # owner account or the demonstration data of an existing database.
     param([Parameter(Mandatory = $true)][hashtable]$Ctx)
-    if (-not (Test-Path -LiteralPath $Ctx.CaminhoEnv)) {
-        Show-Mensagem -Texto 'O sistema ainda não foi configurado. Use primeiro o botão Configurar o sistema.' -Tipo Aviso
-        Show-MenuDoPainel
+    Assert-DockerLigado -Ctx $Ctx
+    if (-not (Test-Path -LiteralPath $Ctx.CaminhoEnv) -or -not (Test-BancoExiste -Ctx $Ctx)) {
+        Invoke-PrepararAssistente -Ctx $Ctx
         return
     }
+    Invoke-PrepararConfiguracoes -Ctx $Ctx
+}
+
+function Invoke-PrepararConfiguracoes {
+    param([Parameter(Mandatory = $true)][hashtable]$Ctx)
     $linhas = Read-ArquivoEnv -Caminho $Ctx.CaminhoEnv
     Send-EventoPainel @{ Tipo = 'Configuracoes'; Linhas = @($linhas) }
 }
@@ -356,13 +363,18 @@ function Invoke-VerLogs {
     param([Parameter(Mandatory = $true)][hashtable]$Ctx)
     Assert-ConfiguracaoExiste -Ctx $Ctx
     Assert-DockerLigado -Ctx $Ctx
-    $servicos = @(Get-ServicosEmExecucao -Ctx $Ctx)
+    $servicos = @(Get-ServicosComRegistro -Ctx $Ctx)
     if ($servicos.Count -eq 0) {
-        Show-Mensagem -Texto 'Nenhum serviço está ligado. Ligue o sistema para ver os registros.' -Tipo Aviso
+        Show-Mensagem -Texto 'Nenhum serviço foi criado ainda. Ligue o sistema para gerar registros.' -Tipo Aviso
     }
     else {
         $servico = Show-EscolhaServico -Servicos $servicos
-        if ($servico) { Start-ConsoleLogs -Ctx $Ctx -Servico $servico }
+        if ($servico) {
+            if (@(Get-ServicosEmExecucao -Ctx $Ctx) -cnotcontains $servico) {
+                Show-Mensagem -Texto "O serviço $servico está parado. Os registros mostram o histórico até ele parar." -Tipo Aviso
+            }
+            Start-ConsoleLogs -Ctx $Ctx -Servico $servico
+        }
     }
     Show-MenuDoPainel
 }
