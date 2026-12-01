@@ -173,6 +173,8 @@ function Show-TelaMenu {
         $painel.Controls.Add((New-BotaoMenu -Opcao $OPCOES_MENU[$indice] -X $x -Y $y))
         if ($indice % 2 -eq 1) { $y += 40 }
     }
+    # An odd count leaves the last button alone on a row that still needs its height.
+    if ($OPCOES_MENU.Count % 2 -eq 1) { $y += 40 }
     $perigosa = New-BotaoMenu -Opcao $OPCAO_PERIGOSA -X 20 -Y ($y + 12)
     $perigosa.ForeColor = [System.Drawing.Color]::FromArgb(180, 30, 30)
     $fechar = New-Botao -Texto 'Fechar' -X 440 -Y ($y + 12)
