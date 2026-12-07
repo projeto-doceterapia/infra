@@ -52,6 +52,18 @@ Describe 'janela principal' {
         $janela.Tag.Situacao.Text | Should Be 'Verificando o sistema...'
     }
 
+    It 'nenhum botão do menu fica por cima de outro' {
+        $janela = New-JanelaDeTeste
+        $botoes = @($janela.Tag.Area.Controls[0].Controls | Where-Object { $_ -is [System.Windows.Forms.Button] })
+        $sobrepostos = 0
+        for ($i = 0; $i -lt $botoes.Count; $i++) {
+            for ($j = $i + 1; $j -lt $botoes.Count; $j++) {
+                if ($botoes[$i].Bounds.IntersectsWith($botoes[$j].Bounds)) { $sobrepostos++ }
+            }
+        }
+        $sobrepostos | Should Be 0
+    }
+
     It 'mostra o farol verde e Abrir sistema quando o sistema está ligado' {
         $janela = New-JanelaDeTeste
         Invoke-EventoNaJanela -Janela $janela -Evento @{ Tipo = 'Estado'; Estado = [pscustomobject]@{ Configurado = $true; Ligado = $true } }
